@@ -30,7 +30,7 @@ Actions → **Build Linux offline bundle** → Run workflow：
 | `spec` | `@deepseek-ai/dsh` 的 dist-tag 或精确版本，如 `alpha`、`0.2.3-alpha.4`。**留空即打 `alpha`** |
 | `slim` | 是否摘掉 186 MB 的 LibreOffice WASM 包（摘掉后文档预览不可用） |
 | `registry` | `npmmirror`（默认，国内快）或 `npmjs`（官方源） |
-| `node_version` | 打包机 Node 主版本，默认 `24` |
+| `node_version` | 打包机 Node 主版本，默认 `26`（与目标机一致；目标机仍需满足 `^24.22.3 \|\| >=26.13.1`） |
 
 产物为 artifact `dsh-offline-linux-x64`，内含 `dsh-offline-*.tar.gz` 与 `install.sh`（保留 90 天）。
 

@@ -21,7 +21,7 @@ on:
       node_version:
         description: 'Node.js major version on the build machine'
         required: true
-        default: '24'
+        default: '26'
 
 permissions:
   contents: read
