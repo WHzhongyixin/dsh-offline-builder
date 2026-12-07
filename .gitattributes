@@ -1,0 +1,7 @@
+# Shell scripts and CI config must keep LF; Windows batch files keep CRLF.
+* text=auto eol=lf
+*.sh text eol=lf
+*.mjs text eol=lf
+*.yml text eol=lf
+*.md text eol=lf
+*.cmd text eol=crlf

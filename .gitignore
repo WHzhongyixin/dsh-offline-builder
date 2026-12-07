@@ -1,0 +1,9 @@
+# 打包产物与暂存目录不进版本库
+dsh-offline-*.tar.gz
+repack-stage/
+listings.txt
+listing.txt
+
+# 本地备份
+*.bak
+*.bak-*

@@ -1,0 +1,120 @@
+name: Build Linux offline bundle
+
+on:
+  workflow_dispatch:
+    inputs:
+      spec:
+        description: '@deepseek-ai/dsh spec (dist-tag or exact version); blank builds the alpha tag'
+        required: false
+        default: alpha
+      slim:
+        description: 'Drop the LibreOffice WASM payload from the bundle'
+        type: boolean
+        default: false
+      registry:
+        description: 'npm registry used for the install'
+        type: choice
+        options:
+          - npmmirror
+          - npmjs
+        default: npmmirror
+      node_version:
+        description: 'Node.js major version on the build machine'
+        required: true
+        default: '24'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-offline-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  bundle:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node_version }}
+
+      - name: Toolchain inventory
+        run: |
+          node --version
+          npm --version
+          uname -srm
+          ldd --version | head -n1
+          df -h / | tail -n1
+
+      - name: Configure npm registry
+        run: |
+          if [ "${{ inputs.registry }}" = "npmjs" ]; then
+            npm config set registry https://registry.npmjs.org
+          else
+            npm config set registry https://registry.npmmirror.com
+          fi
+          npm config get registry
+
+      - name: Build offline bundle
+        env:
+          SPEC: ${{ inputs.spec }}
+          SLIM: ${{ inputs.slim }}
+        run: |
+          set -euo pipefail
+          chmod +x repack-dsh.sh install.sh
+          spec="${SPEC:-alpha}"
+          args=("$spec")
+          if [ "$SLIM" = "true" ]; then args+=("--slim"); fi
+          printf 'repack-dsh.sh %s\n' "${args[*]}"
+          bash ./repack-dsh.sh "${args[@]}"
+
+      - name: Normalize archive ownership
+        run: |
+          set -euo pipefail
+          bundle="$(ls -1t dsh-offline-*.tar.gz | head -n1)"
+          stage="$RUNNER_TEMP/normalize"
+          rm -rf "$stage"; mkdir -p "$stage"
+          tar xzf "$bundle" -C "$stage"
+          rm -f "$bundle"
+          # 系统级安装到 /opt/dsh：归档里记录 runner(1001) 属主会让离线机出现陌生 uid
+          tar --owner=0 --group=0 --numeric-owner -czf "$bundle" -C "$stage" \
+            package.json package-lock.json install.sh node_modules
+          rm -rf "$stage"
+          echo "normalized: $bundle"
+
+      - name: Verify bundle
+        run: |
+          set -euo pipefail
+          bundle="$(ls -1t dsh-offline-*.tar.gz | head -n1)"
+          echo "bundle: $bundle"
+          ls -lh "$bundle"
+          sha256sum "$bundle" | tee checksum.txt
+          tar tzf "$bundle" > listing.txt
+          grep -qx 'node_modules/@deepseek-ai/dsh/lib/bin.js' listing.txt || { echo '::error::bundle is missing the dsh entry point'; exit 1; }
+          grep -qx 'install.sh' listing.txt || { echo '::error::bundle is missing install.sh'; exit 1; }
+          natives="$(grep -c '\.node$' listing.txt)"
+          entries="$(wc -l < listing.txt)"
+          echo "archive entries: $entries, native modules: $natives"
+          {
+            echo "### dsh offline bundle"
+            echo
+            echo "| item | value |"
+            echo "|---|---|"
+            echo "| file | \`$bundle\` |"
+            echo "| size | $(du -h "$bundle" | cut -f1) |"
+            echo "| sha256 | \`$(cut -d' ' -f1 checksum.txt)\` |"
+            echo "| archive entries | $entries |"
+            echo "| native modules | $natives |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: dsh-offline-linux-x64
+          path: |
+            dsh-offline-*.tar.gz
+            install.sh
+          if-no-files-found: error
