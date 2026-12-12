@@ -1,4 +1,5 @@
 name: Build Linux offline bundle
+run-name: build-linux-offline ${{ inputs.spec }}
 
 on:
   workflow_dispatch:
